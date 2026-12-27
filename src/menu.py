@@ -1,4 +1,4 @@
-from functions import saveasdict,show_dta,saveasjson,calcular_saldo
+from functions import saveasdict,show_dta,saveasjson,calcular_saldo,load_json
 import time
 
 def menu():
@@ -22,7 +22,7 @@ def menu():
                 cont +=1
                 if cont == 1:
                     print("salvando dados...")
-                    time.sleep(1)
+                    load_json()
                     saveasjson(lsrecord)
                     cont += 1 
                 elif cont >1:

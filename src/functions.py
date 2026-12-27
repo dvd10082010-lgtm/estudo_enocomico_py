@@ -25,24 +25,6 @@ def show_dta(arr):
         print()
     print("\n======================\n")
 
-def  saveasjson(arr):
-    import json 
-    
-    if not exists("src/file.json"):
-        with open("src/file.json","w",encoding="utf-8") as fl_js:
-             ent = json.dumps(arr,ensure_ascii=False,indent=4)
-             fl_js.write(ent)
-    else:
-        with open("src/file.json","r+",encoding="utf-8") as fl_js:
-            arr_js = json.load(fl_js)
-            for dict in arr:
-                arr_js.append(dict)
-            S_js = json.dumps(arr_js,ensure_ascii=False,indent=4)
-        with open("src/file.json","w",encoding="utf-8") as fl_js:
-            fl_js.write(S_js)
-
-        for dict in arr_js:
-            print(f" nome : {dict["name"]} \n valor : {dict["value"] } \n tipo de movimentação: {dict["type_mov"]} \n entrada ou saida?: {dict["inadout"]} \n ==================")
 
 def calcular_saldo(arr):
     saldo = 0
@@ -52,3 +34,30 @@ def calcular_saldo(arr):
         elif item["inadout"] == "2":
             saldo -= item["value"]
     return saldo
+
+import json 
+from pathlib import Path
+file = Path(__file__)
+BASE_DIR = file.resolve().parent
+FILE_JSON = BASE_DIR / "file.json"
+
+def load_json():
+    if FILE_JSON.exists():
+        with FILE_JSON.open(mode="r", encoding="utf-8") as ent:
+            return json.load(ent)
+    else:
+        return []
+
+def  saveasjson(arr):
+    arr_js = load_json()
+
+    ids_existentes = {  intem["id"] for intem in arr_js}
+
+    for item in arr:
+        if item["id"] not in ids_existentes:
+            arr_js.append(item)
+            ids_existentes.add(item["id"])
+
+
+    with FILE_JSON.open(mode="w", encoding="utf-8") as fl:
+        json.dump(arr_js, fl, indent=4, ensure_ascii=False)
