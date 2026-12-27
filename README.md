@@ -1,121 +1,231 @@
-# Estudo Econômico em Python — Arquitetura e Fluxo
+# Estudo Econômico em Python
 
-Este projeto de estudo em Python explora programação orientada a objetos, modularização, validação de dados de entrada, cálculo de saldo e persistência local em JSON. Ao longo da evolução do código, a aplicação passou a registrar movimentações em memória durante a sessão, consolidar o histórico em disco sem duplicidades e operar com identificadores únicos e caminhos de arquivo independentes do diretório atual de execução.
+Projeto independente desenvolvido em Python para praticar programação orientada a objetos, modularização, validação de entradas, manipulação de arquivos e persistência de dados em JSON.
 
-> **Status:** projeto em desenvolvimento. O fluxo de cadastro, exibição do histórico, cálculo de saldo e persistência incremental em JSON com prevenção de duplicatas já está estruturado; o refinamento de validações, testes automatizados e separação de camadas continua em andamento.
+A aplicação permite cadastrar movimentações financeiras, consultar os registros da sessão atual e armazenar os dados em um arquivo JSON. Cada movimentação recebe um identificador único (UUID), utilizado para diferenciá-la e auxiliar no controle de duplicações durante a gravação.
 
-## Visão do fluxo e arquitetura
+> **Status:** Em desenvolvimento. O projeto já possui estrutura para cadastro, exibição e persistência incremental de registros. O cálculo do saldo e alguns mecanismos de controle do menu ainda precisam de ajustes.
 
-O diagrama abaixo resume como o menu coordena o cadastro de registros, a consulta ao histórico, o cálculo de saldo e o salvamento em JSON:
+## 1. Visão geral do funcionamento
+
+A aplicação funciona por meio de um menu interativo no terminal. O usuário pode cadastrar movimentações, consultar os registros da sessão, salvar os dados e solicitar o cálculo do saldo.
 
 ```mermaid
 flowchart TD
     A([Início]) --> B[Exibir menu]
     B --> C{Opção escolhida}
+
     C -->|1 - Registrar| D[saveasdict]
-    D --> E[Criar instância de registros com id UUID]
-    E --> F[Solicitar e validar dados]
-    F --> G[Retornar dados do registro]
-    G --> H[Adicionar à lista]
+    D --> E[Criar instância de registros]
+    E --> F[Coletar e validar informações]
+    F --> G[Gerar dicionário do registro]
+    G --> H[Adicionar à lista em memória]
     H --> B
-    C -->|3 - Histórico| I[show_dta]
-    I --> J[Exibir registros]
-    J --> B
-    C -->|2 - Salvar| K[load_json e saveasjson em file.json]
-    K --> B
-    C -->|4 - Saldo| L[calcular_saldo]
+
+    C -->|2 - Salvar| I[load_json]
+    I --> J[saveasjson]
+    J --> K[Verificar IDs existentes]
+    K --> L[Gravar JSON atualizado]
     L --> B
-    C -->|5 - Sair| M([Encerrar])
+
+    C -->|3 - Histórico| M[show_dta]
+    M --> N[Exibir registros da sessão]
+    N --> B
+
+    C -->|4 - Saldo| O[calcular_saldo]
+    O --> P[Retornar resultado]
+    P --> B
+
+    C -->|5 - Sair| Q([Encerrar])
 ```
 
-### Organização dos arquivos
+## 2. Organização dos arquivos
 
 ```text
 estudo_enocomico_py/
 └── src/
-    ├── main_class.py   # Modelagem da movimentação e geração de UUID
-    ├── functions.py    # Cadastro, exibição, cálculo de saldo e I/O JSON com pathlib
-    ├── menu.py         # Menu interativo no terminal e disparo das rotinas
-    └── file.json       # Armazenamento persistente das movimentações salvas
+    ├── main_class.py
+    ├── functions.py
+    ├── menu.py
+    └── file.json
 ```
 
-## Conceitos incorporados: `uuid` e `pathlib`
+- **main_class.py:** contém a classe responsável pela representação e coleta das informações de cada movimentação.
+- **functions.py:** reúne funções de cadastro, exibição, cálculo de saldo e manipulação do arquivo JSON.
+- **menu.py:** controla a interação com o usuário por meio do terminal.
+- **file.json:** armazena os registros persistidos em formato JSON. É utilizado pelas funções de leitura e escrita.
 
-### Identidade única de registros com `uuid`
+## 3. Modelagem dos registros — `main_class.py`
 
-Cada instância de `registros` em `src/main_class.py` recebe um identificador único no `__init__` por meio de `uuid.uuid4()` convertido para string (`self.id = str(uuid.uuid4())`).
+O projeto utiliza a classe `registros` para representar cada movimentação financeira.
 
-- **Evita colisões e ambiguidade:** mesmo que duas movimentações tenham nome, valor, tipo ou direção iguais, cada ocorrência possui sua própria identidade única.
-- **Base para gravação idempotente:** em `src/functions.py`, `saveasjson(arr)` lê os registros já salvos com `load_json()`, reúne os `id` existentes em um conjunto (`ids_existentes`) e só acrescenta itens cujo `id` ainda não esteja presente, evitando duplicatas ao salvar novamente.
+### Atributos
 
-### Caminhos e manipulação de arquivos com `pathlib`
+| Atributo | Finalidade |
+|---|---|
+| `id` | Identificador único gerado com UUID |
+| `name` | Nome ou identificação da movimentação |
+| `value` | Valor financeiro |
+| `type_mov` | Tipo de transação |
+| `inadout` | Classificação como entrada ou saída |
 
-Em `src/functions.py`, o acesso a `file.json` utiliza `pathlib.Path` em vez de depender apenas do diretório de trabalho atual (`cwd`) de onde o comando `python` foi invocado:
+### Identificadores únicos
 
-- **Resolução relativa ao módulo:** `Path(__file__).resolve().parent / "file.json"` encontra o diretório real onde `functions.py` está localizado e compõe o caminho de `file.json` de forma limpa e portável entre sistemas operacionais.
-- **Verificação e leitura segura:** `load_json()` checa `FILE_JSON.exists()`; se o arquivo existir, abre com `FILE_JSON.open(mode="r", encoding="utf-8")` e carrega o JSON; caso contrário, retorna `[]`.
-- **Escrita formatada em UTF-8:** `saveasjson(arr)` grava a lista consolidada usando `FILE_JSON.open(mode="w", encoding="utf-8")` e `json.dump(..., indent=4, ensure_ascii=False)`, preservando acentuação e legibilidade.
+Cada instância recebe um identificador por meio de:
 
-## Detalhamento dos módulos
+```python
+self.id = str(uuid.uuid4())
+```
 
-### Modelagem e validação (`src/main_class.py`)
+O UUID permite diferenciar movimentações mesmo quando possuem os mesmos nomes, valores e tipos.
 
-A classe `registros` concentra os dados e as rotinas de entrada de uma movimentação financeira:
+Esse identificador também é utilizado na persistência JSON para verificar se um registro já foi salvo.
 
-- **Atributos da instância:** `id` (gerado automaticamente via `uuid.uuid4()`), `name` (nome ou identificação), `value` (valor financeiro), `type_mov` (tipo como PIX, boleto, crédito, TED ou débito) e `inadout` (entrada ou saída).
-- **Métodos de coleta e validação:** `insert_name()` valida caracteres alfabéticos e espaços; `insert_value()` converte o valor para `float`; `insert_typemv()` confere os tipos aceitos; `insert_inadouts()` define entrada ou saída; `record()` coordena o preenchimento e retorna os dados.
-- **Cópia dos atributos (`__dict__`):** `self` aponta para a instância atual e `self.__dict__` expõe seus atributos; retornar `self.__dict__.copy()` entrega uma cópia superficial para evitar alterações acidentais no dicionário interno da instância.
+### Métodos
 
-### Operações, cálculo e persistência (`src/functions.py`)
+- `insert_name()`: solicita o nome da movimentação e verifica se contém apenas letras e espaços.
+- `insert_value()`: solicita o valor financeiro e realiza sua conversão para `float`.
+- `insert_typemv()`: solicita o tipo de transação, considerando as opções PIX, boleto, crédito, TED e débito.
+- `insert_inadouts()`: classifica a movimentação como entrada ou saída.
+- `record()`: coordena a coleta das informações e retorna os atributos da instância em formato de dicionário.
 
-O módulo reúne as funções que operam sobre a lista temporária em memória e sobre o arquivo JSON:
+## 4. Operações com registros — `functions.py`
 
-- `saveasdict(arr)`: instancia `registros`, executa o preenchimento dos campos e anexa os registros à lista recebida.
-- `show_dta(arr)`: percorre as movimentações e exibe os dados registrados.
-- `calcular_saldo(arr)`: calcula o saldo considerando entradas e saídas.
-- `load_json()` e `saveasjson(arr)`: leem o histórico persistido via `pathlib` e mesclam apenas novos `id`s em `src/file.json`.
+O módulo reúne funções que manipulam os registros recebidos e realizam operações de leitura e escrita.
 
-### Controle pelo terminal (`src/menu.py`)
+### Cadastro — `saveasdict(arr)`
 
-O módulo apresenta as opções no terminal e encaminha cada escolha do usuário:
+Cria instâncias da classe `registros`, solicita o preenchimento das informações e adiciona os dados retornados à lista recebida.
 
-| Opção | Ação |
+Os registros permanecem armazenados em memória durante a execução do programa.
+
+### Exibição — `show_dta(arr)`
+
+Percorre a lista recebida e apresenta os registros no terminal, exibindo seus campos e valores.
+
+### Cálculo de saldo — `calcular_saldo(arr)`
+
+Percorre os registros recebidos e calcula o saldo considerando entradas e saídas.
+
+**Observação:** a comparação entre os valores de `inadout` e as classificações utilizadas pela classe ainda precisa ser alinhada. Por isso, o resultado atual pode não representar corretamente o saldo das movimentações cadastradas.
+
+### Leitura JSON — `load_json()`
+
+Utiliza `pathlib.Path` para localizar o arquivo `file.json`.
+
+- Verifica se o arquivo existe por meio de `exists()`.
+- Abre o arquivo em modo de leitura (`r`).
+- Utiliza `json.load()` para converter o conteúdo JSON em estruturas Python.
+- Retorna uma lista vazia caso o arquivo ainda não exista.
+
+### Gravação JSON — `saveasjson(arr)`
+
+Responsável por consolidar os registros recebidos com os dados que já estão armazenados no arquivo.
+
+O procedimento atual consiste em:
+
+1. Carregar os registros existentes utilizando `load_json()`.
+2. Criar um conjunto (`set`) contendo os identificadores já armazenados.
+3. Percorrer os novos registros recebidos.
+4. Verificar se cada identificador já existe.
+5. Adicionar somente os registros cujos IDs ainda não foram encontrados.
+6. Gravar a lista atualizada utilizando `json.dump()`.
+
+Essa estratégia evita adicionar novamente um registro que já possua o mesmo identificador.
+
+**Importante:** os registros que já existem no arquivo precisam possuir o campo `id` para que essa verificação funcione corretamente.
+
+## 5. Controle da aplicação — `menu.py`
+
+O módulo `menu.py` apresenta as opções de interação e direciona a execução para as funções correspondentes.
+
+| Opção | Operação |
 |---|---|
 | 1 | Registrar uma movimentação |
-| 2 | Salvar os dados (`load_json()` e `saveasjson(lsrecord)`) |
-| 3 | Exibir o histórico |
-| 4 | Calcular o saldo |
-| 5 | Sair |
+| 2 | Salvar os dados em JSON |
+| 3 | Exibir o histórico da sessão |
+| 4 | Calcular o saldo dos registros da sessão |
+| 5 | Encerrar a aplicação |
 
-## Guia rápido de execução
+O menu utiliza estruturas condicionais, repetição e `match/case` para controlar o fluxo da aplicação.
 
-**Requisito:** Python 3.10 ou superior (devido ao uso de `match/case`).
+**Limitação atual:** o controle da opção de gravação utiliza uma variável `cont` que precisa ser revisada. Além disso, o histórico exibido e o cálculo do saldo trabalham com a lista em memória, não com todos os registros recuperados do JSON.
+
+## 6. Manipulação de arquivos e tecnologias utilizadas
+
+| Tecnologia ou recurso | Aplicação |
+|---|---|
+| Python | Linguagem principal |
+| POO | Representação das movimentações por meio de classes e instâncias |
+| `uuid` | Geração de identificadores únicos |
+| `pathlib` | Construção e resolução de caminhos de arquivos |
+| `json` | Serialização e desserialização dos registros |
+| Listas | Armazenamento temporário das movimentações |
+| Dicionários | Representação dos atributos de cada registro |
+| `set` | Verificação de identificadores existentes |
+| `match/case` | Controle das opções do menu |
+
+### Resolução de caminhos com `pathlib`
+
+O arquivo JSON é localizado com base no caminho do próprio módulo, utilizando `Path(__file__).resolve()`.
+
+Isso evita depender exclusivamente do diretório de trabalho atual (`cwd`) para localizar o arquivo de dados.
+
+## 7. Como executar
+
+**Requisito:** Python 3.10 ou superior, devido à utilização de `match/case`.
+
+Clone o repositório:
 
 ```bash
 git clone https://github.com/dvd10082010-lgtm/estudo_enocomico_py.git
-cd estudo_enocomico_py
-python -c "from src.menu import menu; menu()"
 ```
 
-Caso adicione um bloco principal ao final de `src/menu.py` (`if __name__ == "__main__": menu()`), também é possível executar diretamente:
+Entre na pasta:
+
+```bash
+cd estudo_enocomico_py
+```
+
+Execute:
 
 ```bash
 python src/menu.py
 ```
 
-## Mapa de aprendizado e próximos passos
+O projeto utiliza módulos da biblioteca padrão do Python, sem dependências externas adicionais.
 
-### O que já está sendo praticado
+## 8. Conceitos praticados e próximos passos
 
-- **POO e encapsulamento de instância:** classe `registros`, atributos, métodos de validação e uso de `self.__dict__.copy()`.
-- **Identificadores únicos:** `uuid.uuid4()` para diferenciar registros e controlar duplicidades na persistência.
-- **Caminhos e arquivos modernos:** `pathlib.Path` (`__file__`, `.resolve()`, `.parent`, `.exists()`, `.open()`) integrado a `json`.
-- **Estruturas e controle de fluxo:** listas para histórico temporário, dicionários para campos, laços de repetição, condicionais e `match/case`.
+### Conceitos trabalhados
 
-### Evoluções planejadas
+- Programação orientada a objetos.
+- Criação e manipulação de instâncias.
+- Atributos e métodos.
+- Modularização de código.
+- Validação de dados fornecidos pelo usuário.
+- Manipulação de listas e dicionários.
+- Leitura e escrita de arquivos.
+- Serialização e desserialização JSON.
+- Identificação de registros com UUID.
+- Utilização de conjuntos (`set`) para verificar elementos existentes.
+- Construção de caminhos com `pathlib`.
 
-- Aprimorar o tratamento de entradas inválidas e exceções.
-- Criar testes automatizados para validação, cálculo de saldo e persistência em JSON.
-- Avançar na separação entre lógica de negócio e interface de terminal.
+### Melhorias planejadas
 
-**Tecnologia:** Python · **Categoria:** Projeto acadêmico / estudo independente · **Status:** Em desenvolvimento
+- Corrigir a comparação entre entradas e saídas no cálculo do saldo.
+- Revisar o controle de gravação no menu.
+- Integrar a leitura dos dados persistidos às operações de consulta e cálculo.
+- Melhorar o tratamento de exceções durante a entrada de dados e a manipulação de arquivos.
+- Implementar testes automatizados para as funções principais.
+- Aprimorar a separação entre interface, lógica de negócio e persistência.
+
+## 9. Sobre o projeto
+
+Este repositório faz parte dos meus estudos independentes em programação e desenvolvimento de software.
+
+O projeto utiliza o controle de movimentações financeiras como contexto prático para aplicar conceitos de Python e desenvolver conhecimentos sobre organização de código, estruturas de dados e persistência de informações.
+
+**Tecnologia:** Python  
+**Categoria:** Projeto de estudo independente  
+**Status:** Em desenvolvimento
